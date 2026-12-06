@@ -604,7 +604,8 @@
     "binaryMode": "separate",
     "timeSavedMode": "fixed",
     "callerPolicy": "workflowsFromSameOwner",
-    "availableInMCP": false
+    "availableInMCP": false,
+    "timezone": "America/Mexico_City"
   },
   "versionId": "887d14ee-2217-4ffa-b356-b29d4595baf8",
   "meta": {
