@@ -10,7 +10,7 @@ El proceso corre en **n8n Cloud** con dos flujos que comparten una hoja de cálc
 ```mermaid
 flowchart LR
     CORREO["📧 Correo de la plataforma<br/>(Booking, Airbnb, Expedia)"] --> A["⚙️ Flujo A<br/>Entrada de reservaciones"]
-    RELOJ["⏰ Reloj<br/>(cada 30 min y 20:00)"] --> B["⚙️ Flujo B<br/>Avisos al huésped"]
+    RELOJ["⏰ Reloj<br/>(cada 30 min y cada hora)"] --> B["⚙️ Flujo B<br/>Avisos al huésped"]
 
     A <--> HOJA[("📊 Hoja «Hotel Catorce · Reservaciones»<br/>Reservaciones · Habitaciones · Conflictos · Configuración")]
     B <--> HOJA
@@ -67,28 +67,65 @@ flowchart TD
 
 ## Flujo B · Avisos al huésped
 
-> En construcción (Yordi). El diseño sigue la tabla de trazabilidad de `4-planos.md`; los nombres de los nodos se ajustan cuando el flujo quede exportado en `/flujo`.
+**Disparadores:** dos relojes (Schedule Trigger). Nadie le escribe al flujo: corre solo.
+
+- **Cada 30 minutos:** revisa las reservaciones y manda las instrucciones de llegada o la solicitud de reseña.
+- **Cada hora (al minuto 0):** si es la hora de `hora_reporte` de la pestaña Configuración (20), manda el reporte diario. Las otras 23 veces termina sin hacer nada. Así el cliente puede cambiar la hora del reporte desde la hoja, sin tocar el flujo.
 
 ```mermaid
 flowchart TD
-    T1(["⏰ Schedule Trigger<br/>cada 30 min"]) --> LR["Leer reservaciones<br/>(Sheets)"]
-    LR --> F1{"Filter «Llegan en 48 h»<br/>Registrada · entrada ≤ 48 h<br/>· instrucciones sin enviar"}
-    F1 -- "sí" --> I1["✉️ Instrucciones<br/>al huésped"]
-    I1 --> I2["Marcar enviadas<br/>(Sheets)"]
-    LR --> F2{"Filter «Ya salieron»<br/>Registrada · salida < hoy<br/>· reseña sin pedir"}
-    F2 -- "sí" --> R1["✉️ Reseña<br/>al huésped"]
-    R1 --> R2["Marcar reseña<br/>(Sheets)"]
+    T1(["⏰ Cada 30 minutos<br/>(Schedule Trigger)"]) --> C1["Leer configuración<br/>(Sheets)"]
+    C1 --> R1["Leer reservaciones<br/>(Sheets · Execute Once)"]
+    R1 --> E["Elegir avisos<br/>(Code: instrucciones o reseña)"]
+    E --> G1["✉️ Enviar aviso<br/>(Gmail · al huésped)"]
+    G1 --> M["Marcar aviso<br/>(Sheets · actualiza la fila)"]
 
-    T2(["⏰ Schedule Trigger<br/>diario 20:00"]) --> LD["Leer reservaciones<br/>y conflictos (Sheets)"]
-    LD --> AR["Armar reporte<br/>(Code: registradas,<br/>conflictos y errores del día)"]
-    AR --> RP["✉️ Reporte diario<br/>al responsable"]
+    T2(["⏰ Cada hora<br/>(Schedule Trigger)"]) --> C2["Leer configuración<br/>(Sheets)"]
+    C2 --> R2["Leer reservaciones<br/>(Sheets · Execute Once)"]
+    R2 --> K["Leer conflictos<br/>(Sheets · Always Output Data)"]
+    K --> A["Armar reporte<br/>(Code: solo a hora_reporte)"]
+    A --> G2["✉️ Enviar reporte<br/>(Gmail · al responsable)"]
 ```
 
-| Decisión | Cuándo se manda | Cómo se evita mandarlo dos veces |
+| Paso (nodo) | Qué hace |
+|---|---|
+| Cada 30 minutos | Arranca la revisión de avisos al huésped |
+| Leer configuración | Trae las horas de anticipación (48), los textos de los correos y el correo del responsable |
+| Leer reservaciones | Trae todas las reservaciones. *Execute Once* evita que corra una vez por cada fila de Configuración |
+| Elegir avisos | Para cada reservación «Registrada» decide si toca **instrucciones** (llega en 48 h o menos y aún no se le mandaron, RF6) o **reseña** (ya pasó su salida y no se le ha pedido, RF7). Rellena `{huesped}` y `{habitacion}` en los textos. La función `iso()` convierte cualquier formato de fecha de Sheets (`10/12/2026`, `2026-12-10`, hora UTC) a `AAAA-MM-DD`; si una fecha no se entiende, el flujo se detiene con un error que dice qué reservación es |
+| Enviar aviso | Manda un correo por cada aviso. Un solo nodo para los dos tipos: no hay lógica repetida |
+| Marcar aviso | Escribe la fecha y hora en `instrucciones_enviadas` o `resena_pedida`. En la siguiente vuelta esa reservación ya no recibe el mismo correo |
+| Cada hora → Leer configuración → Leer reservaciones → Leer conflictos | Juntan los datos del día. *Always Output Data* deja seguir el flujo aunque la pestaña Conflictos esté vacía |
+| Armar reporte | Si es la hora del reporte, cuenta lo del día en hora de México: registradas, traslapes, errores de datos, instrucciones enviadas y reseñas pedidas (RNF1) |
+| Enviar reporte | Manda un solo correo al responsable |
+
+| Aviso | Cuándo se manda | Cómo se evita mandarlo dos veces |
 |---|---|---|
-| Instrucciones de llegada (RF6) | La entrada está dentro de las próximas 48 h | Se marca la columna `instrucciones_enviadas` y el filtro ignora las filas ya marcadas |
-| Solicitud de reseña (RF7) | La fecha de salida ya pasó | Se marca la columna `resena_pedida` |
-| Reporte diario (RNF1) | Todos los días a las 20:00 | Corre una sola vez al día |
+| Instrucciones de llegada (RF6) | La entrada (15:00) está dentro de las próximas 48 h | Se marca `instrucciones_enviadas`; el código ignora las filas ya marcadas |
+| Solicitud de reseña (RF7) | Ya pasó la salida (12:00) | Se marca `resena_pedida` |
+| Reporte diario (RNF1) | Todos los días a la hora de `hora_reporte` (20:00) | El código solo continúa en esa hora; el reloj suena una vez por hora |
+
+**Ejecuciones:** unas 72 al día (48 del reloj de 30 minutos y 24 del de cada hora).
+
+### Prueba del Flujo B
+
+Prueba hecha el **6 de diciembre de 2026** en n8n Cloud, con las reservaciones que dejó la prueba del Flujo A. Para que los correos no rebotaran, el `correo_huesped` de HMX4524 y EX-778204 se cambió por un correo del equipo durante la prueba y después se regresó a su valor `@example.com`. Para la prueba 5, `hora_reporte` y `correo_responsable` se cambiaron por un momento y luego se regresaron a `20` y al correo del responsable.
+
+| # | Prueba | Esperado | Obtenido | Pasa |
+|---|---|---|---|---|
+| 1 | Reservación que llega en menos de 48 h | Un correo de instrucciones y la marca en `instrucciones_enviadas` | 11:04 · HMX4524 (Fernanda Ortiz, llega el 6 dic): correo de instrucciones enviado y `instrucciones_enviadas` = `2026-12-06 11:04` | ✅ |
+| 2 | Huésped que ya salió | Un correo de reseña y la marca en `resena_pedida` | 11:04 · EX-778204 (Ricardo Silva, salió el 4 dic): correo de reseña enviado y `resena_pedida` = `2026-12-06 11:04`. No recibió instrucciones porque su entrada ya pasó | ✅ |
+| 3 | Reservación con llegada lejana (22 dic) | No recibe nada | 11:04 · BK-10237 no recibió correo ni marca. «Elegir avisos» sacó solo 2 avisos de 11 reservaciones | ✅ |
+| 4 | Volver a ejecutar el flujo | Ningún correo nuevo | 11:05 · «Elegir avisos» sacó 0 items; «Enviar aviso» y «Marcar aviso» no corrieron | ✅ |
+| 5 | Reporte con `hora_reporte` = hora actual | Un correo con los conteos del día, iguales a la hoja | 11:07 · correo «Reporte diario · 2026-12-06»: registradas 0, traslapes 0, errores de datos 0, instrucciones enviadas 1, reseñas pedidas 1. Coincide con la hoja: las reservaciones y el conflicto se recibieron el 5 dic | ✅ |
+
+### Problemas encontrados y cómo se corrigieron
+
+| Problema | Causa | Corrección |
+|---|---|---|
+| Con fechas como `10/12/2026` no salían avisos ni marcaba error | El código usaba `DateTime.fromISO` directo y Sheets puede devolver la fecha con día primero | Función `iso()` que acepta los formatos de Sheets; si una fecha no se entiende, el flujo se detiene con un error claro |
+| El reporte podía contar mal después de las 18:00 | El Flujo A guarda `recibida_el` en hora UTC | `iso()` pasa cada marca a la hora de México antes de compararla |
+| Al marcar un aviso se podían borrar datos de la fila | El nodo de actualización traía todas las columnas vacías | «Marcar aviso» solo actualiza `id`, `instrucciones_enviadas` y `resena_pedida` |
 
 ## La hoja «Hotel Catorce · Reservaciones»
 
@@ -104,7 +141,7 @@ flowchart TD
 | Archivo | Contenido |
 |---|---|
 | [`flujo/flujo-a-entrada-reservaciones.json`](flujo/flujo-a-entrada-reservaciones.json) | Flujo A exportado de n8n 3.4.4 |
-| `flujo/flujo-b-avisos.json` | Flujo B (se agrega al terminarlo) |
+| [`flujo/flujo-b-avisos.json`](flujo/flujo-b-avisos.json) | Flujo B exportado de n8n |
 | [`flujo/datos-prueba.md`](flujo/datos-prueba.md) | Los 12 correos de prueba y su resultado esperado |
 
 Las credenciales de Gmail, Sheets y Calendar viven en n8n; el JSON solo guarda su nombre, nunca la contraseña ni el token (RNF3).
