@@ -1,0 +1,617 @@
+{
+  "name": "Flujo B · Avisos programados",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 30
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        64,
+        32
+      ],
+      "id": "ee73c477-968a-44c6-bbfa-9c927070c797",
+      "name": "Cada 30 minutos"
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "https://docs.google.com/spreadsheets/d/1Hi_WVM9k8h50Sq5VIFGFBvcI--AV5MeiXvolT9V-gZ0/edit?gid=1661853359#gid=1661853359",
+          "mode": "url"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 1661853359,
+          "mode": "list",
+          "cachedResultName": "Configuraciones",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1Hi_WVM9k8h50Sq5VIFGFBvcI--AV5MeiXvolT9V-gZ0/edit#gid=1661853359"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        288,
+        32
+      ],
+      "id": "d14ff087-90f1-4770-9a53-27037a9e339f",
+      "name": "Leer configuración",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "7jLTCcpIKR9JBreS",
+          "name": "Google Sheets account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "https://docs.google.com/spreadsheets/d/1Hi_WVM9k8h50Sq5VIFGFBvcI--AV5MeiXvolT9V-gZ0/edit?gid=1661853359#gid=1661853359",
+          "mode": "url"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 1126288671,
+          "mode": "list",
+          "cachedResultName": "Reservasiones",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1Hi_WVM9k8h50Sq5VIFGFBvcI--AV5MeiXvolT9V-gZ0/edit#gid=1126288671"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        512,
+        32
+      ],
+      "id": "b31e5655-0d52-4be3-96e6-26acd90c4b15",
+      "name": "Leer reservaciones",
+      "executeOnce": true,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "7jLTCcpIKR9JBreS",
+          "name": "Google Sheets account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// 1. Leer la configuración y guardarla como un diccionario\n//    Ejemplo: config.horas_instrucciones vale 48\nconst config = {};\nfor (const fila of $('Leer configuración').all()) {\n  config[fila.json.clave] = fila.json.valor;\n}\n\n// 2. La hora de ahora en México y la marca que se escribe en la hoja\nconst zona = 'America/Mexico_City';\nconst ahora = DateTime.now().setZone(zona);\nconst marca = ahora.toFormat('yyyy-MM-dd HH:mm');\n\n// 3. iso(): convierte cualquier fecha que devuelva Sheets a 'AAAA-MM-DD' (hora de México)\n//    Acepta 2026-12-10 · 10/12/2026 · 2026-12-05 09:31 · 2026-12-05T15:31:00.000Z · número de Sheets\n//    Si no entiende la fecha, devuelve null\nfunction iso(valor) {\n  if (valor === null || valor === undefined || valor === '') return null;\n  if (typeof valor === 'number') {\n    return DateTime.fromObject({ year: 1899, month: 12, day: 30 }, { zone: zona })\n      .plus({ days: Math.floor(valor) }).toISODate();\n  }\n  const texto = String(valor).trim();\n  const dma = texto.match(/^(\\d{1,2})\\/(\\d{1,2})\\/(\\d{4})/);\n  if (dma) return `${dma[3]}-${dma[2].padStart(2, '0')}-${dma[1].padStart(2, '0')}`;\n  const f = DateTime.fromISO(texto.replace(' ', 'T'), { zone: zona });\n  return f.isValid ? f.toISODate() : null;\n}\n\n// 4. Rellena los huecos {huesped} y {habitacion} de un texto\nfunction rellenar(plantilla, r) {\n  return String(plantilla)\n    .replaceAll('{huesped}', r.huesped)\n    .replaceAll('{habitacion}', r.habitacion);\n}\n\nconst avisos = [];\n\n// 5. Revisar cada reservación que vino de la hoja\nfor (const item of $input.all()) {\n  const r = item.json;\n  if (r.estado !== 'Registrada') continue;\n\n  const llegada = DateTime.fromISO(`${iso(r.entrada)}T15:00`, { zone: zona });\n  const salida = DateTime.fromISO(`${iso(r.salida)}T12:00`, { zone: zona });\n\n  // Si una fecha no se entiende, el flujo se detiene con un error claro (no falla en silencio)\n  if (!llegada.isValid || !salida.isValid) {\n    throw new Error(`La reservación ${r.id} tiene una fecha que no se entiende (entrada: \"${r.entrada}\", salida: \"${r.salida}\"). Revisa la hoja.`);\n  }\n\n  const horasParaLlegar = llegada.diff(ahora, 'hours').hours;\n\n  // RAMA 1: instrucciones de llegada\n  if (!r.instrucciones_enviadas\n      && horasParaLlegar > 0\n      && horasParaLlegar <= Number(config.horas_instrucciones)) {\n    avisos.push({ json: {\n      id: r.id,\n      correo: r.correo_huesped,\n      asunto: 'Instrucciones para tu llegada a Hotel Catorce',\n      texto: rellenar(config.texto_instrucciones, r),\n      instrucciones_enviadas: marca,\n      resena_pedida: r.resena_pedida || '',\n    } });\n  }\n\n  // RAMA 2: solicitud de reseña\n  if (!r.resena_pedida && ahora > salida) {\n    avisos.push({ json: {\n      id: r.id,\n      correo: r.correo_huesped,\n      asunto: '¿Cómo estuvo tu estancia en Hotel Catorce?',\n      texto: rellenar(config.texto_resena, r),\n      instrucciones_enviadas: r.instrucciones_enviadas || '',\n      resena_pedida: marca,\n    } });\n  }\n}\n\n// 6. Si no hay avisos, la lista va vacía y los nodos siguientes no corren\nreturn avisos;"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        752,
+        32
+      ],
+      "id": "ba06b6f3-615a-4785-aacc-ca463760cd3f",
+      "name": "Elegir avisos"
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $json.correo }}",
+        "subject": "={{ $json.asunto }}",
+        "emailType": "text",
+        "message": "={{ $json.texto }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        992,
+        32
+      ],
+      "id": "54cfd456-43e2-4212-b170-a7f50e120582",
+      "name": "Enviar aviso",
+      "webhookId": "0a5a27bd-b10f-44ed-8498-29009658aa7a",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "WosNigl1W5K6re8t",
+          "name": "Gmail account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "value": "https://docs.google.com/spreadsheets/d/1Hi_WVM9k8h50Sq5VIFGFBvcI--AV5MeiXvolT9V-gZ0/edit?gid=1661853359#gid=1661853359",
+          "mode": "url"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 1126288671,
+          "mode": "list",
+          "cachedResultName": "Reservasiones",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1Hi_WVM9k8h50Sq5VIFGFBvcI--AV5MeiXvolT9V-gZ0/edit#gid=1126288671"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "id": "={{ $('Elegir avisos').item.json.id }}",
+            "instrucciones_enviadas": "={{ $('Elegir avisos').item.json.instrucciones_enviadas }}",
+            "resena_pedida": "={{ $('Elegir avisos').item.json.resena_pedida }}"
+          },
+          "matchingColumns": [
+            "id"
+          ],
+          "schema": [
+            {
+              "id": "id",
+              "displayName": "id",
+              "required": false,
+              "defaultMatch": true,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "plataforma",
+              "displayName": "plataforma",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "codigo_plataforma",
+              "displayName": "codigo_plataforma",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "huesped",
+              "displayName": "huesped",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "correo_huesped",
+              "displayName": "correo_huesped",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "habitacion",
+              "displayName": "habitacion",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "entrada",
+              "displayName": "entrada",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "salida",
+              "displayName": "salida",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "estado",
+              "displayName": "estado",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "evento_calendario",
+              "displayName": "evento_calendario",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "instrucciones_enviadas",
+              "displayName": "instrucciones_enviadas",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "resena_pedida",
+              "displayName": "resena_pedida",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "recibida_el",
+              "displayName": "recibida_el",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "valido",
+              "displayName": "valido",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "errores",
+              "displayName": "errores",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "row_number",
+              "displayName": "row_number",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true,
+              "readOnly": true,
+              "removed": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1232,
+        32
+      ],
+      "id": "b53fbbc8-6672-46f5-9c7c-d24c65dadabc",
+      "name": "Marcar aviso",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "7jLTCcpIKR9JBreS",
+          "name": "Google Sheets account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "hours"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        64,
+        352
+      ],
+      "id": "90429597-46e6-4cea-b281-adee787cbec2",
+      "name": "Cada hora"
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "https://docs.google.com/spreadsheets/d/1Hi_WVM9k8h50Sq5VIFGFBvcI--AV5MeiXvolT9V-gZ0/edit?gid=1661853359#gid=1661853359",
+          "mode": "url"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 1661853359,
+          "mode": "list",
+          "cachedResultName": "Configuraciones",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1Hi_WVM9k8h50Sq5VIFGFBvcI--AV5MeiXvolT9V-gZ0/edit#gid=1661853359"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        288,
+        352
+      ],
+      "id": "b01cf669-23e5-4361-8d48-2d606ef1edfe",
+      "name": "Leer configuración (reporte)",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "7jLTCcpIKR9JBreS",
+          "name": "Google Sheets account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "https://docs.google.com/spreadsheets/d/1Hi_WVM9k8h50Sq5VIFGFBvcI--AV5MeiXvolT9V-gZ0/edit?gid=1661853359#gid=1661853359",
+          "mode": "url"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 1126288671,
+          "mode": "list",
+          "cachedResultName": "Reservasiones",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1Hi_WVM9k8h50Sq5VIFGFBvcI--AV5MeiXvolT9V-gZ0/edit#gid=1126288671"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        512,
+        352
+      ],
+      "id": "ce475007-8cc5-4cfe-ad5f-4ea9af58233a",
+      "name": "Leer reservaciones (reporte)",
+      "executeOnce": true,
+      "alwaysOutputData": true,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "7jLTCcpIKR9JBreS",
+          "name": "Google Sheets account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "https://docs.google.com/spreadsheets/d/1Hi_WVM9k8h50Sq5VIFGFBvcI--AV5MeiXvolT9V-gZ0/edit?gid=1661853359#gid=1661853359",
+          "mode": "url"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 423391492,
+          "mode": "list",
+          "cachedResultName": "Conflictos",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1Hi_WVM9k8h50Sq5VIFGFBvcI--AV5MeiXvolT9V-gZ0/edit#gid=423391492"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        752,
+        352
+      ],
+      "id": "e71a5525-a370-4939-8879-23d6973b98a4",
+      "name": "Leer conflictos",
+      "executeOnce": true,
+      "alwaysOutputData": true,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "7jLTCcpIKR9JBreS",
+          "name": "Google Sheets account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// 1. Leer la configuración (igual que en Elegir avisos)\nconst config = {};\nfor (const fila of $('Leer configuración (reporte)').all()) {\n  config[fila.json.clave] = fila.json.valor;\n}\n\n// 2. ¿Ya es la hora del reporte? Si no, termina aquí\nconst zona = 'America/Mexico_City';\nconst ahora = DateTime.now().setZone(zona);\nif (ahora.hour !== Number(config.hora_reporte)) {\n  return [];\n}\n\n// 3. iso(): la misma función de Elegir avisos, para leer cualquier formato de fecha de Sheets\nfunction iso(valor) {\n  if (valor === null || valor === undefined || valor === '') return null;\n  if (typeof valor === 'number') {\n    return DateTime.fromObject({ year: 1899, month: 12, day: 30 }, { zone: zona })\n      .plus({ days: Math.floor(valor) }).toISODate();\n  }\n  const texto = String(valor).trim();\n  const dma = texto.match(/^(\\d{1,2})\\/(\\d{1,2})\\/(\\d{4})/);\n  if (dma) return `${dma[3]}-${dma[2].padStart(2, '0')}-${dma[1].padStart(2, '0')}`;\n  const f = DateTime.fromISO(texto.replace(' ', 'T'), { zone: zona });\n  return f.isValid ? f.toISODate() : null;\n}\n\n// 4. Juntar las filas de las dos hojas\nconst hoy = ahora.toISODate();\nconst reservaciones = $('Leer reservaciones (reporte)').all().map(i => i.json);\nconst conflictos = $input.all().map(i => i.json);\n\n// 5. ¿Esta fecha es de hoy? (en hora de México, sea cual sea su formato)\nconst esDeHoy = (fecha) => iso(fecha) === hoy;\n\n// 6. Contar lo que pasó hoy\nconst registradas = reservaciones.filter(r => r.estado === 'Registrada' && esDeHoy(r.recibida_el)).length;\nconst errores = reservaciones.filter(r => r.estado === 'Error de datos' && esDeHoy(r.recibida_el)).length;\nconst traslapes = conflictos.filter(c => esDeHoy(c.recibida_el)).length;\nconst instrucciones = reservaciones.filter(r => esDeHoy(r.instrucciones_enviadas)).length;\nconst resenas = reservaciones.filter(r => esDeHoy(r.resena_pedida)).length;\n\n// 7. Armar el correo para el responsable\nconst texto = [\n  `Reporte del ${hoy} · Hotel Catorce`,\n  '',\n  `Reservaciones registradas: ${registradas}`,\n  `Traslapes detectados: ${traslapes}`,\n  `Correos con error de datos: ${errores}`,\n  `Instrucciones enviadas: ${instrucciones}`,\n  `Reseñas solicitadas: ${resenas}`,\n].join('\\n');\n\nreturn [{ json: {\n  correo: config.correo_responsable,\n  asunto: `Reporte diario · ${hoy}`,\n  texto: texto,\n} }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        992,
+        352
+      ],
+      "id": "9cf27ad7-dbc2-40c7-8250-643b3918560f",
+      "name": "Armar reporte"
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $json.correo }}",
+        "subject": "={{ $json.asunto }}",
+        "emailType": "text",
+        "message": "={{ $json.texto }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        1232,
+        352
+      ],
+      "id": "42a8d345-2033-4ccb-897f-b48c9f745f2f",
+      "name": "Enviar reporte",
+      "webhookId": "5b3322be-c025-47ed-b95d-bec3e6ca999b",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "WosNigl1W5K6re8t",
+          "name": "Gmail account 2"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Cada 30 minutos": {
+      "main": [
+        [
+          {
+            "node": "Leer configuración",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Leer configuración": {
+      "main": [
+        [
+          {
+            "node": "Leer reservaciones",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Leer reservaciones": {
+      "main": [
+        [
+          {
+            "node": "Elegir avisos",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Elegir avisos": {
+      "main": [
+        [
+          {
+            "node": "Enviar aviso",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Enviar aviso": {
+      "main": [
+        [
+          {
+            "node": "Marcar aviso",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Cada hora": {
+      "main": [
+        [
+          {
+            "node": "Leer configuración (reporte)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Leer configuración (reporte)": {
+      "main": [
+        [
+          {
+            "node": "Leer reservaciones (reporte)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Leer reservaciones (reporte)": {
+      "main": [
+        [
+          {
+            "node": "Leer conflictos",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Leer conflictos": {
+      "main": [
+        [
+          {
+            "node": "Armar reporte",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Armar reporte": {
+      "main": [
+        [
+          {
+            "node": "Enviar reporte",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "timeSavedMode": "fixed",
+    "callerPolicy": "workflowsFromSameOwner",
+    "availableInMCP": false
+  },
+  "versionId": "887d14ee-2217-4ffa-b356-b29d4595baf8",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "c13eb2268e037e3fbbb4eb22887d2da0973b96a3ae2ad1f8d797b75d02d87f55"
+  },
+  "nodeGroups": [],
+  "id": "u2PGG9NWWemkiYA2",
+  "tags": []
+}
