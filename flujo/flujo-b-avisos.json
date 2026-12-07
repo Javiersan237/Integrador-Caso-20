@@ -47,8 +47,8 @@
       "name": "Leer configuración",
       "credentials": {
         "googleSheetsOAuth2Api": {
-          "id": "7jLTCcpIKR9JBreS",
-          "name": "Google Sheets account 2"
+          "id": "c9VridjcsGPjOJG2",
+          "name": "Google Sheets account"
         }
       }
     },
@@ -79,8 +79,8 @@
       "executeOnce": true,
       "credentials": {
         "googleSheetsOAuth2Api": {
-          "id": "7jLTCcpIKR9JBreS",
-          "name": "Google Sheets account 2"
+          "id": "c9VridjcsGPjOJG2",
+          "name": "Google Sheets account"
         }
       }
     },
@@ -324,8 +324,8 @@
       "name": "Marcar aviso",
       "credentials": {
         "googleSheetsOAuth2Api": {
-          "id": "7jLTCcpIKR9JBreS",
-          "name": "Google Sheets account 2"
+          "id": "c9VridjcsGPjOJG2",
+          "name": "Google Sheets account"
         }
       }
     },
@@ -374,8 +374,8 @@
       "name": "Leer configuración (reporte)",
       "credentials": {
         "googleSheetsOAuth2Api": {
-          "id": "7jLTCcpIKR9JBreS",
-          "name": "Google Sheets account 2"
+          "id": "c9VridjcsGPjOJG2",
+          "name": "Google Sheets account"
         }
       }
     },
@@ -407,8 +407,8 @@
       "alwaysOutputData": true,
       "credentials": {
         "googleSheetsOAuth2Api": {
-          "id": "7jLTCcpIKR9JBreS",
-          "name": "Google Sheets account 2"
+          "id": "c9VridjcsGPjOJG2",
+          "name": "Google Sheets account"
         }
       }
     },
@@ -440,8 +440,8 @@
       "alwaysOutputData": true,
       "credentials": {
         "googleSheetsOAuth2Api": {
-          "id": "7jLTCcpIKR9JBreS",
-          "name": "Google Sheets account 2"
+          "id": "c9VridjcsGPjOJG2",
+          "name": "Google Sheets account"
         }
       }
     },
@@ -607,7 +607,7 @@
     "availableInMCP": false,
     "timezone": "America/Mexico_City"
   },
-  "versionId": "1b112f44-db95-4383-9502-831865db6c58",
+  "versionId": "124ed72d-83cc-4fda-b7b9-b2b5b9c20081",
   "meta": {
     "templateCredsSetupCompleted": true,
     "instanceId": "c13eb2268e037e3fbbb4eb22887d2da0973b96a3ae2ad1f8d797b75d02d87f55"
