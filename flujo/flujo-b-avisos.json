@@ -447,7 +447,7 @@
     },
     {
       "parameters": {
-        "sendTo": "={{ $json.correo }}",
+        "sendTo": "altiplano.javieraramortega@gmail.com",
         "subject": "={{ $json.asunto }}",
         "emailType": "text",
         "message": "={{ $json.texto }}",
@@ -607,7 +607,7 @@
     "availableInMCP": false,
     "timezone": "America/Mexico_City"
   },
-  "versionId": "eca8ca84-eb78-4a3e-af49-3f57abd97db3",
+  "versionId": "1b112f44-db95-4383-9502-831865db6c58",
   "meta": {
     "templateCredsSetupCompleted": true,
     "instanceId": "c13eb2268e037e3fbbb4eb22887d2da0973b96a3ae2ad1f8d797b75d02d87f55"
