@@ -23,7 +23,21 @@ Todo corre en la nube, sin la computadora encendida.
 
 ## Video
 
-🎬 [Video de 2 minutos del proceso funcionando](#) — *se agrega en la entrega final*
+🎬 [Video de 2 minutos del proceso funcionando](https://drive.google.com/file/d/1PFZqX0hfsdSnabP8ramB9sMATKdrULRD/view?usp=drive_link)
+
+## Resultados
+
+| Indicador | A mano | Automatizado |
+|---|---|---|
+| Tiempo por reservación | 8:56 min | 1:00 min |
+| Errores de captura | Claves y correos ilegibles que hubo que corregir | 0 en las 5 reservaciones medidas; el traslape se detectó y se avisó al responsable |
+| Avisos al huésped | Escritos uno por uno, más lento | Salen solos y a tiempo |
+
+La medición, la prueba de cada requisito y la revisión de código están en [7-calidad.md](7-calidad.md).
+
+## Herramientas
+
+n8n Cloud (flujos A y B) · Gmail · Google Calendar · Google Sheets. Los flujos exportados están en [/flujo](flujo/).
 
 ## Contenido
 
