@@ -15,10 +15,10 @@
       "type": "n8n-nodes-base.scheduleTrigger",
       "typeVersion": 1.2,
       "position": [
-        64,
-        32
+        0,
+        112
       ],
-      "id": "ee73c477-968a-44c6-bbfa-9c927070c797",
+      "id": "ca0b60ef-f08f-4205-8e22-740f96309d6d",
       "name": "Cada 30 minutos"
     },
     {
@@ -40,15 +40,15 @@
       "type": "n8n-nodes-base.googleSheets",
       "typeVersion": 4.5,
       "position": [
-        288,
-        32
+        224,
+        112
       ],
-      "id": "d14ff087-90f1-4770-9a53-27037a9e339f",
+      "id": "2c982f9f-1093-4b7a-b1d4-d59faca933ed",
       "name": "Leer configuración",
       "credentials": {
         "googleSheetsOAuth2Api": {
-          "id": "7jLTCcpIKR9JBreS",
-          "name": "Google Sheets account 2"
+          "id": "c9VridjcsGPjOJG2",
+          "name": "Google Sheets account"
         }
       }
     },
@@ -71,31 +71,65 @@
       "type": "n8n-nodes-base.googleSheets",
       "typeVersion": 4.5,
       "position": [
-        512,
-        32
+        448,
+        112
       ],
-      "id": "b31e5655-0d52-4be3-96e6-26acd90c4b15",
+      "id": "14151d93-2a97-49d3-9a6f-c84ff6241e47",
       "name": "Leer reservaciones",
       "executeOnce": true,
+      "alwaysOutputData": true,
       "credentials": {
         "googleSheetsOAuth2Api": {
-          "id": "7jLTCcpIKR9JBreS",
-          "name": "Google Sheets account 2"
+          "id": "c9VridjcsGPjOJG2",
+          "name": "Google Sheets account"
         }
       }
     },
     {
       "parameters": {
-        "jsCode": "// 1. Leer la configuración y guardarla como un diccionario\n//    Ejemplo: config.horas_instrucciones vale 48\nconst config = {};\nfor (const fila of $('Leer configuración').all()) {\n  config[fila.json.clave] = fila.json.valor;\n}\n\n// 2. La hora de ahora en México y la marca que se escribe en la hoja\nconst zona = 'America/Mexico_City';\nconst ahora = DateTime.now().setZone(zona);\nconst marca = ahora.toFormat('yyyy-MM-dd HH:mm');\n\n// 3. iso(): convierte cualquier fecha que devuelva Sheets a 'AAAA-MM-DD' (hora de México)\n//    Acepta 2026-12-10 · 10/12/2026 · 2026-12-05 09:31 · 2026-12-05T15:31:00.000Z · número de Sheets\n//    Si no entiende la fecha, devuelve null\nfunction iso(valor) {\n  if (valor === null || valor === undefined || valor === '') return null;\n  if (typeof valor === 'number') {\n    return DateTime.fromObject({ year: 1899, month: 12, day: 30 }, { zone: zona })\n      .plus({ days: Math.floor(valor) }).toISODate();\n  }\n  const texto = String(valor).trim();\n  const dma = texto.match(/^(\\d{1,2})\\/(\\d{1,2})\\/(\\d{4})/);\n  if (dma) return `${dma[3]}-${dma[2].padStart(2, '0')}-${dma[1].padStart(2, '0')}`;\n  const f = DateTime.fromISO(texto.replace(' ', 'T'), { zone: zona });\n  return f.isValid ? f.toISODate() : null;\n}\n\n// 4. Rellena los huecos {huesped} y {habitacion} de un texto\nfunction rellenar(plantilla, r) {\n  return String(plantilla)\n    .replaceAll('{huesped}', r.huesped)\n    .replaceAll('{habitacion}', r.habitacion);\n}\n\nconst avisos = [];\n\n// 5. Revisar cada reservación que vino de la hoja\nfor (const item of $input.all()) {\n  const r = item.json;\n  if (r.estado !== 'Registrada') continue;\n\n  const llegada = DateTime.fromISO(`${iso(r.entrada)}T15:00`, { zone: zona });\n  const salida = DateTime.fromISO(`${iso(r.salida)}T12:00`, { zone: zona });\n\n  // Si una fecha no se entiende, el flujo se detiene con un error claro (no falla en silencio)\n  if (!llegada.isValid || !salida.isValid) {\n    throw new Error(`La reservación ${r.id} tiene una fecha que no se entiende (entrada: \"${r.entrada}\", salida: \"${r.salida}\"). Revisa la hoja.`);\n  }\n\n  const horasParaLlegar = llegada.diff(ahora, 'hours').hours;\n\n  // RAMA 1: instrucciones de llegada\n  if (!r.instrucciones_enviadas\n      && horasParaLlegar > 0\n      && horasParaLlegar <= Number(config.horas_instrucciones)) {\n    avisos.push({ json: {\n      id: r.id,\n      correo: r.correo_huesped,\n      asunto: 'Instrucciones para tu llegada a Hotel Catorce',\n      texto: rellenar(config.texto_instrucciones, r),\n      instrucciones_enviadas: marca,\n      resena_pedida: r.resena_pedida || '',\n    } });\n  }\n\n  // RAMA 2: solicitud de reseña\n  if (!r.resena_pedida && ahora > salida) {\n    avisos.push({ json: {\n      id: r.id,\n      correo: r.correo_huesped,\n      asunto: '¿Cómo estuvo tu estancia en Hotel Catorce?',\n      texto: rellenar(config.texto_resena, r),\n      instrucciones_enviadas: r.instrucciones_enviadas || '',\n      resena_pedida: marca,\n    } });\n  }\n}\n\n// 6. Si no hay avisos, la lista va vacía y los nodos siguientes no corren\nreturn avisos;"
+        "documentId": {
+          "__rl": true,
+          "value": "https://docs.google.com/spreadsheets/d/1Hi_WVM9k8h50Sq5VIFGFBvcI--AV5MeiXvolT9V-gZ0/edit?gid=1661853359#gid=1661853359",
+          "mode": "url"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 423391492,
+          "mode": "list",
+          "cachedResultName": "Conflictos",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1Hi_WVM9k8h50Sq5VIFGFBvcI--AV5MeiXvolT9V-gZ0/edit#gid=423391492"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        672,
+        112
+      ],
+      "id": "8f6d12f3-56da-4751-80bb-4bd5590464f6",
+      "name": "Leer conflictos",
+      "executeOnce": true,
+      "alwaysOutputData": true,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "c9VridjcsGPjOJG2",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Revisar hoja: el ÚNICO nodo Code del Flujo B.\n// Aquí viven una sola vez la lectura de la configuración y la función iso(),\n// y salen los tres tipos de correo: instrucciones, reseña y reporte diario.\n\n// 1. Configuración como diccionario. Ejemplo: config.horas_instrucciones vale 48\nconst config = {};\nfor (const fila of $('Leer configuración').all()) {\n  config[fila.json.clave] = fila.json.valor;\n}\n\n// 2. La hora de ahora en México y la marca que se escribe en la hoja\nconst zona = 'America/Mexico_City';\nconst ahora = DateTime.now().setZone(zona);\nconst hoy = ahora.toISODate();\nconst marca = ahora.toFormat('yyyy-MM-dd HH:mm');\n\n// 3. iso(): convierte cualquier fecha que devuelva Sheets a 'AAAA-MM-DD' (hora de México).\n//    Acepta 2026-12-10 · 10/12/2026 · 2026-12-05 09:31 · 2026-12-05T15:31:00.000Z · número de Sheets.\n//    Si no entiende la fecha, devuelve null.\nfunction iso(valor) {\n  if (valor === null || valor === undefined || valor === '') return null;\n  if (typeof valor === 'number') {\n    return DateTime.fromObject({ year: 1899, month: 12, day: 30 }, { zone: zona })\n      .plus({ days: Math.floor(valor) }).toISODate();\n  }\n  const texto = String(valor).trim();\n  const dma = texto.match(/^(\\d{1,2})\\/(\\d{1,2})\\/(\\d{4})/);\n  const f = dma\n    ? DateTime.fromObject({ year: +dma[3], month: +dma[2], day: +dma[1] }, { zone: zona })\n    : DateTime.fromISO(texto.replace(' ', 'T'), { zone: zona });\n  return f.isValid ? f.toISODate() : null;\n}\n\n// 4. Rellena los huecos {huesped} y {habitacion} de un texto\nconst rellenar = (plantilla, r) => String(plantilla)\n  .replaceAll('{huesped}', r.huesped)\n  .replaceAll('{habitacion}', r.habitacion);\n\n// 5. Una fila que se marca en la hoja: conserva lo que ya tenía y cambia solo lo que se indique\nconst fila = (r, cambios) => ({\n  tipo: 'fila',\n  id: r.id,\n  instrucciones_enviadas: r.instrucciones_enviadas || '',\n  resena_pedida: r.resena_pedida || '',\n  errores: r.errores || '',\n  ...cambios,\n});\n\nconst reservaciones = $('Leer reservaciones').all().map(i => i.json);\nconst conflictos = $('Leer conflictos').all().map(i => i.json).filter(c => c.recibida_el);\nconst salida = [];\n\n// 6. Avisos al huésped: cada reservación «Registrada»\nfor (const r of reservaciones) {\n  if (r.estado !== 'Registrada') continue;\n\n  const llegada = DateTime.fromISO(`${iso(r.entrada)}T15:00`, { zone: zona });\n  const se_va = DateTime.fromISO(`${iso(r.salida)}T12:00`, { zone: zona });\n\n  // Fecha que no se entiende: se aísla esa fila, se anota el motivo y se avisa UNA vez al responsable.\n  // Las demás reservaciones siguen su curso (antes el error detenía todo el lote).\n  if (!llegada.isValid || !se_va.isValid) {\n    const motivo = 'fecha no válida en la hoja';\n    if (!String(r.errores || '').includes(motivo)) {\n      salida.push(fila(r, {\n        errores: [r.errores, motivo].filter(Boolean).join('; '),\n        correo: config.correo_responsable,\n        asunto: `Reservación ${r.id} con fecha no válida`,\n        texto: `La reservación ${r.id} tiene una fecha que no se entiende (entrada: \"${r.entrada}\", salida: \"${r.salida}\").\\nNo se le mandarán avisos hasta que se corrija en la hoja.`,\n      }));\n    }\n    continue;\n  }\n\n  // RF6 · instrucciones de llegada: llega en las próximas horas_instrucciones (48) y aún no se le mandaron\n  const horas = llegada.diff(ahora, 'hours').hours;\n  if (!r.instrucciones_enviadas && horas > 0 && horas <= Number(config.horas_instrucciones)) {\n    salida.push(fila(r, {\n      instrucciones_enviadas: marca,\n      correo: r.correo_huesped,\n      asunto: 'Instrucciones para tu llegada a Hotel Catorce',\n      texto: rellenar(config.texto_instrucciones, r),\n    }));\n  }\n\n  // RF7 · solicitud de reseña: ya pasó su salida y no se le ha pedido\n  if (!r.resena_pedida && ahora > se_va) {\n    salida.push(fila(r, {\n      resena_pedida: marca,\n      correo: r.correo_huesped,\n      asunto: '¿Cómo estuvo tu estancia en Hotel Catorce?',\n      texto: rellenar(config.texto_resena, r),\n    }));\n  }\n}\n\n// 7. RF8 · reporte diario: desde hora_reporte (20) y solo si hoy no se ha mandado.\n//    La marca ultimo_reporte en Configuración evita duplicados aunque el flujo se repita.\nif (ahora.hour >= Number(config.hora_reporte) && iso(config.ultimo_reporte) !== hoy) {\n  const esDeHoy = (fecha) => iso(fecha) === hoy;\n  const cuenta = (lista, condicion) => lista.filter(condicion).length;\n  const texto = [\n    `Reporte del ${hoy} · Hotel Catorce`,\n    '',\n    `Reservaciones registradas: ${cuenta(reservaciones, r => r.estado === 'Registrada' && esDeHoy(r.recibida_el))}`,\n    `Traslapes detectados: ${cuenta(conflictos, c => esDeHoy(c.recibida_el))}`,\n    `Correos con error de datos: ${cuenta(reservaciones, r => r.estado === 'Error de datos' && esDeHoy(r.recibida_el))}`,\n    `Instrucciones enviadas: ${cuenta(reservaciones, r => esDeHoy(r.instrucciones_enviadas))}`,\n    `Reseñas solicitadas: ${cuenta(reservaciones, r => esDeHoy(r.resena_pedida))}`,\n  ].join('\\n');\n  salida.push({ tipo: 'reporte', ultimo_reporte: hoy, correo: config.correo_responsable, asunto: `Reporte diario · ${hoy}`, texto });\n}\n\n// 8. Si no hay nada que mandar, la lista va vacía y los nodos siguientes no corren\nreturn salida.map(json => ({ json }));\n"
       },
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        752,
-        32
+        896,
+        112
       ],
-      "id": "ba06b6f3-615a-4785-aacc-ca463760cd3f",
-      "name": "Elegir avisos"
+      "id": "f17b300e-c46d-4a1a-9212-54c27af84b76",
+      "name": "Revisar hoja"
     },
     {
       "parameters": {
@@ -110,18 +144,54 @@
       "type": "n8n-nodes-base.gmail",
       "typeVersion": 2.1,
       "position": [
-        992,
-        32
+        1120,
+        112
       ],
-      "id": "54cfd456-43e2-4212-b170-a7f50e120582",
-      "name": "Enviar aviso",
-      "webhookId": "0a5a27bd-b10f-44ed-8498-29009658aa7a",
+      "id": "dbe72039-027d-42c4-be3d-ee48ce440983",
+      "name": "Enviar correo",
+      "webhookId": "340392cb-c54c-4c6d-af16-2eea53340df7",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
       "credentials": {
         "gmailOAuth2": {
           "id": "WosNigl1W5K6re8t",
           "name": "Gmail account 2"
         }
       }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "20c0bd75-b20a-4bda-8588-c13bc526aa51",
+              "leftValue": "={{ $('Revisar hoja').item.json.tipo }}",
+              "rightValue": "reporte",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "id": "c3ace204-34ff-4460-85fa-2134bc41b31a",
+      "name": "¿Es el reporte?",
+      "position": [
+        1344,
+        112
+      ]
     },
     {
       "parameters": {
@@ -141,9 +211,10 @@
         "columns": {
           "mappingMode": "defineBelow",
           "value": {
-            "id": "={{ $('Elegir avisos').item.json.id }}",
-            "instrucciones_enviadas": "={{ $('Elegir avisos').item.json.instrucciones_enviadas }}",
-            "resena_pedida": "={{ $('Elegir avisos').item.json.resena_pedida }}"
+            "id": "={{ $('Revisar hoja').item.json.id }}",
+            "instrucciones_enviadas": "={{ $('Revisar hoja').item.json.instrucciones_enviadas }}",
+            "resena_pedida": "={{ $('Revisar hoja').item.json.resena_pedida }}",
+            "errores": "={{ $('Revisar hoja').item.json.errores }}"
           },
           "matchingColumns": [
             "id"
@@ -256,7 +327,8 @@
               "defaultMatch": false,
               "display": true,
               "type": "string",
-              "canBeUsedToMatch": true
+              "canBeUsedToMatch": true,
+              "removed": false
             },
             {
               "id": "resena_pedida",
@@ -265,7 +337,8 @@
               "defaultMatch": false,
               "display": true,
               "type": "string",
-              "canBeUsedToMatch": true
+              "canBeUsedToMatch": true,
+              "removed": false
             },
             {
               "id": "recibida_el",
@@ -295,7 +368,7 @@
               "display": true,
               "type": "string",
               "canBeUsedToMatch": true,
-              "removed": true
+              "removed": false
             },
             {
               "id": "row_number",
@@ -317,39 +390,21 @@
       "type": "n8n-nodes-base.googleSheets",
       "typeVersion": 4.5,
       "position": [
-        1232,
-        32
+        1584,
+        224
       ],
-      "id": "b53fbbc8-6672-46f5-9c7c-d24c65dadabc",
-      "name": "Marcar aviso",
+      "id": "a599b8dc-560b-4afd-8888-afdeb5479e5d",
+      "name": "Marcar fila",
       "credentials": {
         "googleSheetsOAuth2Api": {
-          "id": "7jLTCcpIKR9JBreS",
-          "name": "Google Sheets account 2"
+          "id": "c9VridjcsGPjOJG2",
+          "name": "Google Sheets account"
         }
       }
     },
     {
       "parameters": {
-        "rule": {
-          "interval": [
-            {
-              "field": "hours"
-            }
-          ]
-        }
-      },
-      "type": "n8n-nodes-base.scheduleTrigger",
-      "typeVersion": 1.2,
-      "position": [
-        64,
-        352
-      ],
-      "id": "90429597-46e6-4cea-b281-adee787cbec2",
-      "name": "Cada hora"
-    },
-    {
-      "parameters": {
+        "operation": "appendOrUpdate",
         "documentId": {
           "__rl": true,
           "value": "https://docs.google.com/spreadsheets/d/1Hi_WVM9k8h50Sq5VIFGFBvcI--AV5MeiXvolT9V-gZ0/edit?gid=1661853359#gid=1661853359",
@@ -362,127 +417,58 @@
           "cachedResultName": "Configuraciones",
           "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1Hi_WVM9k8h50Sq5VIFGFBvcI--AV5MeiXvolT9V-gZ0/edit#gid=1661853359"
         },
-        "options": {}
-      },
-      "type": "n8n-nodes-base.googleSheets",
-      "typeVersion": 4.5,
-      "position": [
-        288,
-        352
-      ],
-      "id": "b01cf669-23e5-4361-8d48-2d606ef1edfe",
-      "name": "Leer configuración (reporte)",
-      "credentials": {
-        "googleSheetsOAuth2Api": {
-          "id": "7jLTCcpIKR9JBreS",
-          "name": "Google Sheets account 2"
-        }
-      }
-    },
-    {
-      "parameters": {
-        "documentId": {
-          "__rl": true,
-          "value": "https://docs.google.com/spreadsheets/d/1Hi_WVM9k8h50Sq5VIFGFBvcI--AV5MeiXvolT9V-gZ0/edit?gid=1661853359#gid=1661853359",
-          "mode": "url"
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "clave": "ultimo_reporte",
+            "valor": "={{ $('Revisar hoja').item.json.ultimo_reporte }}"
+          },
+          "matchingColumns": [
+            "clave"
+          ],
+          "schema": [
+            {
+              "id": "clave",
+              "displayName": "clave",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "valor",
+              "displayName": "valor",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
         },
-        "sheetName": {
-          "__rl": true,
-          "value": 1126288671,
-          "mode": "list",
-          "cachedResultName": "Reservasiones",
-          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1Hi_WVM9k8h50Sq5VIFGFBvcI--AV5MeiXvolT9V-gZ0/edit#gid=1126288671"
-        },
-        "options": {}
-      },
-      "type": "n8n-nodes-base.googleSheets",
-      "typeVersion": 4.5,
-      "position": [
-        512,
-        352
-      ],
-      "id": "ce475007-8cc5-4cfe-ad5f-4ea9af58233a",
-      "name": "Leer reservaciones (reporte)",
-      "executeOnce": true,
-      "alwaysOutputData": true,
-      "credentials": {
-        "googleSheetsOAuth2Api": {
-          "id": "7jLTCcpIKR9JBreS",
-          "name": "Google Sheets account 2"
-        }
-      }
-    },
-    {
-      "parameters": {
-        "documentId": {
-          "__rl": true,
-          "value": "https://docs.google.com/spreadsheets/d/1Hi_WVM9k8h50Sq5VIFGFBvcI--AV5MeiXvolT9V-gZ0/edit?gid=1661853359#gid=1661853359",
-          "mode": "url"
-        },
-        "sheetName": {
-          "__rl": true,
-          "value": 423391492,
-          "mode": "list",
-          "cachedResultName": "Conflictos",
-          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1Hi_WVM9k8h50Sq5VIFGFBvcI--AV5MeiXvolT9V-gZ0/edit#gid=423391492"
-        },
-        "options": {}
-      },
-      "type": "n8n-nodes-base.googleSheets",
-      "typeVersion": 4.5,
-      "position": [
-        752,
-        352
-      ],
-      "id": "e71a5525-a370-4939-8879-23d6973b98a4",
-      "name": "Leer conflictos",
-      "executeOnce": true,
-      "alwaysOutputData": true,
-      "credentials": {
-        "googleSheetsOAuth2Api": {
-          "id": "7jLTCcpIKR9JBreS",
-          "name": "Google Sheets account 2"
-        }
-      }
-    },
-    {
-      "parameters": {
-        "sendTo": "={{ $json.correo }}",
-        "subject": "={{ $json.asunto }}",
-        "emailType": "text",
-        "message": "={{ $json.texto }}",
         "options": {
-          "appendAttribution": false
+          "cellFormat": "RAW"
         }
       },
-      "type": "n8n-nodes-base.gmail",
-      "typeVersion": 2.1,
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
       "position": [
-        1232,
-        352
+        1584,
+        0
       ],
-      "id": "42a8d345-2033-4ccb-897f-b48c9f745f2f",
-      "name": "Enviar reporte",
-      "webhookId": "5b3322be-c025-47ed-b95d-bec3e6ca999b",
+      "id": "d675b503-8162-4b92-bc73-6e8529b94e03",
+      "name": "Marcar reporte",
       "credentials": {
-        "gmailOAuth2": {
-          "id": "WosNigl1W5K6re8t",
-          "name": "Gmail account 2"
+        "googleSheetsOAuth2Api": {
+          "id": "c9VridjcsGPjOJG2",
+          "name": "Google Sheets account"
         }
       }
-    },
-    {
-      "parameters": {
-        "jsCode": "// 1. Leer la configuración (igual que en Elegir avisos)\nconst config = {};\nfor (const fila of $('Leer configuración (reporte)').all()) {\n  config[fila.json.clave] = fila.json.valor;\n}\n\n// 2. ¿Ya es la hora del reporte? Si no, termina aquí\nconst zona = 'America/Mexico_City';\nconst ahora = DateTime.now().setZone(zona);\nif (ahora.hour !== Number(config.hora_reporte)) {\n  return [];\n}\n\n// 3. iso(): la misma función de Elegir avisos, para leer cualquier formato de fecha de Sheets\nfunction iso(valor) {\n  if (valor === null || valor === undefined || valor === '') return null;\n  if (typeof valor === 'number') {\n    return DateTime.fromObject({ year: 1899, month: 12, day: 30 }, { zone: zona })\n      .plus({ days: Math.floor(valor) }).toISODate();\n  }\n  const texto = String(valor).trim();\n  const dma = texto.match(/^(\\d{1,2})\\/(\\d{1,2})\\/(\\d{4})/);\n  if (dma) return `${dma[3]}-${dma[2].padStart(2, '0')}-${dma[1].padStart(2, '0')}`;\n  const f = DateTime.fromISO(texto.replace(' ', 'T'), { zone: zona });\n  return f.isValid ? f.toISODate() : null;\n}\n\n// 4. Juntar las filas de las dos hojas\nconst hoy = ahora.toISODate();\nconst reservaciones = $('Leer reservaciones (reporte)').all().map(i => i.json);\nconst conflictos = $input.all().map(i => i.json);\n\n// 5. ¿Esta fecha es de hoy? (en hora de México, sea cual sea su formato)\nconst esDeHoy = (fecha) => iso(fecha) === hoy;\n\n// 6. Contar lo que pasó hoy\nconst registradas = reservaciones.filter(r => r.estado === 'Registrada' && esDeHoy(r.recibida_el)).length;\nconst errores = reservaciones.filter(r => r.estado === 'Error de datos' && esDeHoy(r.recibida_el)).length;\nconst traslapes = conflictos.filter(c => esDeHoy(c.recibida_el)).length;\nconst instrucciones = reservaciones.filter(r => esDeHoy(r.instrucciones_enviadas)).length;\nconst resenas = reservaciones.filter(r => esDeHoy(r.resena_pedida)).length;\n\n// 7. Armar el correo para el responsable\nconst texto = [\n  `Reporte del ${hoy} · Hotel Catorce`,\n  '',\n  `Reservaciones registradas: ${registradas}`,\n  `Traslapes detectados: ${traslapes}`,\n  `Correos con error de datos: ${errores}`,\n  `Instrucciones enviadas: ${instrucciones}`,\n  `Reseñas solicitadas: ${resenas}`,\n].join('\\n');\n\nreturn [{ json: {\n  correo: config.correo_responsable,\n  asunto: `Reporte diario · ${hoy}`,\n  texto: texto,\n} }];"
-      },
-      "type": "n8n-nodes-base.code",
-      "typeVersion": 2,
-      "position": [
-        992,
-        352
-      ],
-      "id": "9cf27ad7-dbc2-40c7-8250-643b3918560f",
-      "name": "Armar reporte"
     }
   ],
   "pinData": {},
@@ -513,61 +499,6 @@
       "main": [
         [
           {
-            "node": "Elegir avisos",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Elegir avisos": {
-      "main": [
-        [
-          {
-            "node": "Enviar aviso",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Enviar aviso": {
-      "main": [
-        [
-          {
-            "node": "Marcar aviso",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Cada hora": {
-      "main": [
-        [
-          {
-            "node": "Leer configuración (reporte)",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Leer configuración (reporte)": {
-      "main": [
-        [
-          {
-            "node": "Leer reservaciones (reporte)",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Leer reservaciones (reporte)": {
-      "main": [
-        [
-          {
             "node": "Leer conflictos",
             "type": "main",
             "index": 0
@@ -579,18 +510,47 @@
       "main": [
         [
           {
-            "node": "Armar reporte",
+            "node": "Revisar hoja",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "Armar reporte": {
+    "Revisar hoja": {
       "main": [
         [
           {
-            "node": "Enviar reporte",
+            "node": "Enviar correo",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Enviar correo": {
+      "main": [
+        [
+          {
+            "node": "¿Es el reporte?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "¿Es el reporte?": {
+      "main": [
+        [
+          {
+            "node": "Marcar reporte",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Marcar fila",
             "type": "main",
             "index": 0
           }
@@ -603,16 +563,15 @@
     "executionOrder": "v1",
     "binaryMode": "separate",
     "timeSavedMode": "fixed",
+    "timezone": "America/Mexico_City",
     "callerPolicy": "workflowsFromSameOwner",
-    "availableInMCP": false,
-    "timezone": "America/Mexico_City"
+    "availableInMCP": false
   },
-  "versionId": "41b8eba8-320c-4233-a952-9096a7ee561e",
+  "versionId": "c16f3c47-a1ad-4367-ae88-cd01858a8dc3",
   "meta": {
-    "templateCredsSetupCompleted": true,
     "instanceId": "c13eb2268e037e3fbbb4eb22887d2da0973b96a3ae2ad1f8d797b75d02d87f55"
   },
   "nodeGroups": [],
-  "id": "u2PGG9NWWemkiYA2",
+  "id": "4IxBr113y1BEHWJs",
   "tags": []
 }
